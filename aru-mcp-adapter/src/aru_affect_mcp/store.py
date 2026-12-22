@@ -25,11 +25,11 @@ class PersistentAffectStore:
         with self._connect() as db:
             db.executescript("""
             CREATE TABLE IF NOT EXISTS schema_meta(key TEXT PRIMARY KEY,value TEXT NOT NULL);
-            INSERT OR IGNORE INTO schema_meta(key,value) VALUES("version","1");
             CREATE TABLE IF NOT EXISTS affect_state(conversation_id TEXT PRIMARY KEY,snapshot TEXT NOT NULL,revision INTEGER NOT NULL DEFAULT 0,updated_at TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS affect_events(id INTEGER PRIMARY KEY AUTOINCREMENT,conversation_id TEXT NOT NULL,event TEXT NOT NULL,snapshot TEXT NOT NULL,created_at TEXT NOT NULL);
             CREATE INDEX IF NOT EXISTS idx_affect_events_conversation ON affect_events(conversation_id,id);
             """)
+            db.execute("INSERT OR IGNORE INTO schema_meta(key,value) VALUES(?,?)",("version","1"))
 
     @staticmethod
     def _clock(now_ms: float | None = None) -> tuple[str,float]:

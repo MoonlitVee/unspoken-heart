@@ -7,7 +7,7 @@ from .store import PersistentAffectStore
 
 VALID_MOODS={"calm","warm","playful","languid","tender","yearning","possessive","teasing","smug","obsessed","jealous","restless","irritated","guarded","suppressed","neglected","insecure","hurt","guilty","hollow","resolved"}
 VALID_FOCUS={"none","closeness","intimacy","conversation","action"}
-DB_PATH=os.getenv("AFFECT_DB_PATH","/data/affect.sqlite3")
+DB_PATH=os.getenv("AFFECT_DB_PATH","./data/affect.sqlite3")
 HOST=os.getenv("MCP_HOST","0.0.0.0")
 PORT=int(os.getenv("PORT",os.getenv("MCP_PORT","8000")))
 store=PersistentAffectStore(DB_PATH)
