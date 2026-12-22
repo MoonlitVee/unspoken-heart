@@ -1,0 +1,17 @@
+services:
+  aru-affect-mcp:
+    build:
+      context: ..
+      dockerfile: aru-mcp-adapter/Dockerfile
+    restart: unless-stopped
+    environment:
+      AFFECT_DB_PATH: /data/affect.sqlite3
+      MCP_HOST: 0.0.0.0
+      MCP_PORT: 8000
+      MCP_TRANSPORT: streamable-http
+    ports:
+      - "8000:8000"
+    volumes:
+      - affect-data:/data
+volumes:
+  affect-data:
