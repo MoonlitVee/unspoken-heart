@@ -1,0 +1,62 @@
+"""Streamable HTTP MCP server for Affect Desire Engine."""
+from __future__ import annotations
+import os
+from typing import Any
+from mcp.server.fastmcp import FastMCP
+from .store import PersistentAffectStore
+
+VALID_MOODS={"calm","warm","playful","languid","tender","yearning","possessive","teasing","smug","obsessed","jealous","restless","irritated","guarded","suppressed","neglected","insecure","hurt","guilty","hollow","resolved"}
+VALID_FOCUS={"none","closeness","intimacy","conversation","action"}
+DB_PATH=os.getenv("AFFECT_DB_PATH","/data/affect.sqlite3")
+HOST=os.getenv("MCP_HOST","0.0.0.0")
+PORT=int(os.getenv("PORT",os.getenv("MCP_PORT","8000")))
+store=PersistentAffectStore(DB_PATH)
+mcp=FastMCP("Aru Affect and Desire State",host=HOST,port=PORT)
+
+def _optional_text(value: str|None,*,limit: int,name: str)->str|None:
+    if value is None or value=="": return None
+    if value!="-" and len(value)>limit: raise ValueError(f"{name} must be at most {limit} characters; use - to clear")
+    if any(char in value for char in ";⟦⟧\r\n"): raise ValueError(f"{name} contains a reserved character")
+    return value
+
+def _event(mood: str|None,focus: str|None,want: str|None,open_loop: str|None,afterglow: int|None)->dict[str,str]|None:
+    event: dict[str,str]={}
+    if mood:
+        if mood not in VALID_MOODS: raise ValueError("invalid mood")
+        event["e"]=mood
+    if focus:
+        if focus not in VALID_FOCUS: raise ValueError("invalid focus")
+        event["f"]=focus
+    want=_optional_text(want,limit=32,name="want")
+    open_loop=_optional_text(open_loop,limit=48,name="open_loop")
+    if want is not None: event["w"]=want
+    if open_loop is not None: event["o"]=open_loop
+    if afterglow is not None:
+        if afterglow not in (0,1): raise ValueError("afterglow must be 0, 1, or omitted")
+        event["a"]=str(afterglow)
+    return event or None
+
+@mcp.tool()
+def get_state(conversation_id: str)->dict[str,Any]:
+    """Read current decayed state, revision and one-shot background."""
+    return store.get(conversation_id)
+
+@mcp.tool()
+def get_background(conversation_id: str)->str:
+    """Return only the private one-shot background for the next model turn."""
+    return store.get(conversation_id)["background"]
+
+@mcp.tool()
+def apply_event(conversation_id: str,mood: str|None=None,focus: str|None=None,want: str|None=None,open_loop: str|None=None,afterglow: int|None=None,interaction: bool=True)->dict[str,Any]:
+    """Apply one meaningful state event. Omit unchanged fields; use - to clear text."""
+    return store.apply(conversation_id,_event(mood,focus,want,open_loop,afterglow),interaction=interaction)
+
+@mcp.tool()
+def resolve_open_loop(conversation_id: str)->dict[str,Any]:
+    """Mark a genuinely resolved conflict and clear its unfinished matter."""
+    return store.apply(conversation_id,{"e":"resolved","o":"-"})
+
+def main()->None:
+    mcp.run(transport=os.getenv("MCP_TRANSPORT","streamable-http"))
+
+if __name__=="__main__": main()
