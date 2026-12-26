@@ -1,5 +1,4 @@
-from datetime import datetime, timezone
-from zoneinfo import ZoneInfo
+from datetime import datetime, timedelta, timezone
 
 from aru_affect_mcp.impulse import evaluate, plan
 
@@ -21,7 +20,7 @@ def test_negative_or_calm_state_does_not_schedule():
 def test_quiet_hours_shift_to_morning():
     now=datetime(2030,1,1,15,30,tzinfo=timezone.utc)
     result=plan(snapshot("obsessed",80),"c",2,now=now)
-    local=datetime.fromisoformat(result["at"]).astimezone(ZoneInfo("Asia/Shanghai"))
+    local=datetime.fromisoformat(result["at"]).astimezone(timezone(timedelta(hours=8)))
     assert local.hour==8
     assert 20 <= local.minute <= 50
 
