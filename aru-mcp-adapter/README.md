@@ -8,8 +8,16 @@ A Streamable HTTP MCP service that adds transactional persistence to the upstrea
 - `get_background(conversation_id)` — one-shot background for the next turn.
 - `apply_event(...)` — apply meaningful changes to mood, focus, want, open loop or afterglow.
 - `resolve_open_loop(conversation_id)` — mark genuine resolution and clear the unfinished matter.
+- `plan_outreach(conversation_id, timezone_name)` — propose at most one future attachment-driven outreach.
+- `evaluate_outreach(conversation_id, expected_revision, scheduled_at)` — suppress stale or receded outreach at wake time.
 
 No visible `AD` marker is required. The service does not call a model and does not contain chat history.
+
+## Event-driven outreach
+
+After a meaningful state update, call `plan_outreach`. If `eligible` is true, the Aru host creates exactly one one-shot proactive wake at the returned `at`, carrying `expectedRevision` and `scheduled_at`. At wake time it calls `evaluate_outreach`; only an eligible result may produce a message. A newer interaction or state event cancels or replaces the previous proactive task.
+
+The planner uses deterministic jitter, honours 23:00–08:00 quiet hours in the selected timezone, and refuses calm or negative states. It never runs periodic polling and never spends model tokens while waiting.
 
 ## Local development
 
@@ -24,45 +32,10 @@ pytest aru-mcp-adapter/tests
 aru-affect-mcp
 ```
 
-Windows PowerShell activation:
+The default endpoint is `http://localhost:8000/mcp`. Deploy with a persistent volume for `/data/affect.sqlite3`. Set a random alphanumeric `MCP_TOKEN` of at least 32 characters and connect Aru to `https://YOUR_HOST/mcp` with Bearer authentication.
 
-```powershell
-.venv\Scripts\Activate.ps1
-```
+## Security and license
 
-The default endpoint is `http://localhost:8000/mcp`.
-
-## Docker
-
-```bash
-docker compose -f aru-mcp-adapter/docker-compose.yml up --build
-```
-
-The named volume stores `/data/affect.sqlite3`. Use a persistent volume if continuity across restarts matters.
-
-## Connect to Aru
-
-1. Deploy behind a phone-accessible HTTPS address.
-2. In Aru open `总设置 → 连接 → MCP`.
-3. Add the Streamable HTTP endpoint, normally `https://YOUR_HOST/mcp`.
-4. Refresh the tool directory and enable the service for the intended collaborator.
-5. Keep raw state private; do not echo state numbers in ordinary chat.
-
-Recommended turn flow:
-
-1. Read `get_background` when continuity matters.
-2. Respond normally.
-3. Call `apply_event` only after a meaningful state change.
-4. Call `resolve_open_loop` only after the issue was actually resolved.
-
-## Security and production notes
-
-- Put the endpoint behind an authenticated gateway or private network. Do not expose an unauthenticated state service publicly.
-- SQLite WAL and `BEGIN IMMEDIATE` protect a single deployed instance. Multiple replicas require a shared transactional database adapter.
-- Back up the persistent volume.
-- Keep rerolls tied to the original pre-turn revision if the host later adds automatic event application.
-- Do not store message text, credentials or secrets in `want` or `open_loop`.
-
-## Upstream and license
+Do not expose an unauthenticated state service. SQLite WAL and `BEGIN IMMEDIATE` protect a single instance; multiple replicas need a shared transactional database. Do not store chat text or secrets in `want` or `open_loop`.
 
 The state model is provided by `suki052/unspoken-heart`, directory `affect-desire-engine`, under the MIT License. This adapter is also MIT licensed. Preserve both notices when redistributing.
