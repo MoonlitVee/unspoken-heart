@@ -4,6 +4,7 @@ import os
 from typing import Any
 from mcp.server.fastmcp import FastMCP
 from .store import PersistentAffectStore
+from .impulse import plan as build_outreach_plan, evaluate as evaluate_outreach_plan
 
 VALID_MOODS={"calm","warm","playful","languid","tender","yearning","possessive","teasing","smug","obsessed","jealous","restless","irritated","guarded","suppressed","neglected","insecure","hurt","guilty","hollow","resolved"}
 VALID_FOCUS={"none","closeness","intimacy","conversation","action"}
@@ -56,11 +57,22 @@ def resolve_open_loop(conversation_id: str)->dict[str,Any]:
     """Mark a genuinely resolved conflict and clear its unfinished matter."""
     return store.apply(conversation_id,{"e":"resolved","o":"-"})
 
+@mcp.tool()
+def plan_outreach(conversation_id: str, timezone_name: str="Asia/Shanghai")->dict[str,Any]:
+    """Plan at most one event-driven emotional outreach; the host schedules the returned at time."""
+    current=store.get(conversation_id)
+    return build_outreach_plan(current["snapshot"],conversation_id,current["revision"],timezone_name=timezone_name)
+
+@mcp.tool()
+def evaluate_outreach(conversation_id: str, expected_revision: int, scheduled_at: str)->dict[str,Any]:
+    """At wake time, suppress stale plans and approve only a still-present attachment impulse."""
+    current=store.get(conversation_id)
+    return evaluate_outreach_plan(current["snapshot"],current["revision"],expected_revision,scheduled_at)
+
 def main() -> None:
     import hmac
     import uvicorn
     from starlette.responses import PlainTextResponse
-
     transport = os.getenv("MCP_TRANSPORT", "streamable-http")
     if transport == "stdio":
         mcp.run(transport="stdio")
@@ -71,22 +83,16 @@ def main() -> None:
     if len(expected) < 32 or not expected.isalnum():
         raise RuntimeError("Set MCP_TOKEN to at least 32 random alphanumeric characters")
     app = mcp.streamable_http_app()
-
     async def protected(scope, receive, send):
         if scope["type"] == "http":
             values = [v for k, v in scope["headers"] if k.lower() == b"authorization"]
             header = values[0] if len(values) == 1 else b""
             scheme, _, token = header.partition(b" ")
             if scheme.lower() != b"bearer" or not hmac.compare_digest(token, expected):
-                response = PlainTextResponse(
-                    "Unauthorized", status_code=401,
-                    headers={"WWW-Authenticate": "Bearer", "Cache-Control": "no-store"},
-                )
+                response = PlainTextResponse("Unauthorized", status_code=401, headers={"WWW-Authenticate": "Bearer", "Cache-Control": "no-store"})
                 return await response(scope, receive, send)
         await app(scope, receive, send)
-
     uvicorn.run(protected, host=HOST, port=PORT, access_log=False)
-
 
 if __name__ == "__main__":
     main()
